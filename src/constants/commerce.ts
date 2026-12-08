@@ -5,6 +5,7 @@ export const SUPER_ADMIN_EMAIL = 'casalcurticao29@gmail.com';
 export const GENERATED_ASSETS = {
   heroCommerce: '/src/assets/images/hero_multilojas_commerce_1796520948685.jpg',
   bannerGastronomia: '/src/assets/images/store_banner_gastronomia_1796520948183.jpg',
+  bannerFrangoFrito: '/src/assets/images/banner_fried_chicken_1796765038769.jpg',
   productBurger: '/src/assets/images/product_combo_burger_1796520947222.jpg',
   productPizza: '/src/assets/images/product_pizza_artisan_1796571427344.jpg',
   productSneaker: '/src/assets/images/product_fashion_sneaker_1796520947852.jpg',
@@ -25,6 +26,15 @@ export const STORE_LOGO_PRESETS: { id: string; label: string; url: string }[] = 
   { id: 'beauty', label: 'Beleza / Cosméticos', url: GENERATED_ASSETS.logoBeauty },
   { id: 'tech', label: 'Eletrônicos / Tech', url: GENERATED_ASSETS.logoTech },
   { id: 'pet', label: 'Pet Shop / Presentes', url: GENERATED_ASSETS.logoPet },
+];
+
+export const STORE_BANNER_PRESETS: { id: string; label: string; url: string }[] = [
+  { id: 'frango', label: 'Frango Frito / Porções', url: GENERATED_ASSETS.bannerFrangoFrito },
+  { id: 'gastro', label: 'Lanches / Burger', url: GENERATED_ASSETS.bannerGastronomia },
+  { id: 'pizza', label: 'Pizzaria / Massas', url: GENERATED_ASSETS.productPizza },
+  { id: 'varejo', label: 'Varejo / Loja Geral', url: GENERATED_ASSETS.heroCommerce },
+  { id: 'moda', label: 'Moda / Calçados', url: GENERATED_ASSETS.productSneaker },
+  { id: 'beleza', label: 'Beleza / Cosméticos', url: GENERATED_ASSETS.productCosmetics },
 ];
 
 export const PRODUCT_IMAGE_PRESETS: { id: string; label: string; url: string }[] = [

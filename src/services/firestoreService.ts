@@ -644,6 +644,7 @@ export interface CreateStoreInput {
   complement?: string;
   segment: string;
   logoUrl?: string;
+  bannerUrl?: string;
   planId?: string;
   initialStatus?: 'trial' | 'active';
   description?: string;
@@ -679,7 +680,9 @@ export async function createStoreFull(input: CreateStoreInput): Promise<Store> {
       input.description?.trim() ||
       `${input.fantasyName.trim()} — ${input.segment} em ${input.city}/${input.state}.`,
     logoUrl: resolvedLogo,
-    bannerUrl: segDef.group === 'food' ? GENERATED_ASSETS.bannerGastronomia : GENERATED_ASSETS.heroCommerce,
+    bannerUrl:
+      input.bannerUrl?.trim() ||
+      (segDef.group === 'food' ? GENERATED_ASSETS.bannerGastronomia : GENERATED_ASSETS.heroCommerce),
     accentColor: '#059669',
     whatsapp: input.whatsapp,
     city: input.city,

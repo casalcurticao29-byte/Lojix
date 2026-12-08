@@ -39,6 +39,7 @@ import {
   DEFAULT_ASSISTED_SETUP_FIRST_MONTH_PRICE,
   getDefaultLogoForSegment,
   PRODUCT_IMAGE_PRESETS,
+  STORE_BANNER_PRESETS,
   STORE_LOGO_PRESETS,
   SUPER_ADMIN_EMAIL,
 } from '../constants/commerce';
@@ -92,6 +93,7 @@ export const SuperAdminPanel: React.FC = () => {
   const [selectedPrivate, setSelectedPrivate] = useState<StorePrivateDetails | null>(null);
   const [adminNotes, setAdminNotes] = useState('');
   const [selectedLogoDraft, setSelectedLogoDraft] = useState('');
+  const [selectedBannerDraft, setSelectedBannerDraft] = useState('');
   const [savingStoreEdit, setSavingStoreEdit] = useState(false);
   const [storeEditDraft, setStoreEditDraft] = useState({
     fantasyName: '',
@@ -159,6 +161,7 @@ export const SuperAdminPanel: React.FC = () => {
     deliveryFee: 6,
     description: '',
     logoUrl: getDefaultLogoForSegment(COMMERCIAL_SEGMENTS[0].name),
+    bannerUrl: '',
     assistedSetupEnabled: true,
     assistedSetupFirstMonthPrice:
       platformSettings.assistedSetupFirstMonthPrice ?? DEFAULT_ASSISTED_SETUP_FIRST_MONTH_PRICE,
@@ -431,6 +434,7 @@ export const SuperAdminPanel: React.FC = () => {
   const openStoreDetails = async (store: Store) => {
     setSelectedStore(store);
     setSelectedLogoDraft(store.logoUrl || getDefaultLogoForSegment(store.segment));
+    setSelectedBannerDraft(store.bannerUrl || '');
     setStoreEditDraft({
       fantasyName: store.fantasyName,
       slug: store.slug,
@@ -488,6 +492,7 @@ export const SuperAdminPanel: React.FC = () => {
         description: storeEditDraft.description.trim(),
         isPublished: storeEditDraft.isPublished,
         logoUrl: selectedLogoDraft || selectedStore.logoUrl,
+        bannerUrl: selectedBannerDraft || selectedStore.bannerUrl,
       };
       const privUpdates: Partial<StorePrivateDetails> = {
         ownerName: storeEditDraft.ownerName.trim() || undefined,
@@ -571,6 +576,7 @@ export const SuperAdminPanel: React.FC = () => {
         complement: newStoreForm.complement,
         segment: newStoreForm.segment,
         logoUrl: newStoreForm.logoUrl,
+        bannerUrl: newStoreForm.bannerUrl || undefined,
         planId: newStoreForm.planId,
         initialStatus: newStoreForm.initialStatus,
         openingHours: newStoreForm.openingHours,
@@ -966,6 +972,16 @@ export const SuperAdminPanel: React.FC = () => {
                       onChange={setSelectedLogoDraft}
                       presets={STORE_LOGO_PRESETS}
                       helperText="Escolha um ícone da galeria ou envie a logo oficial do estabelecimento."
+                    />
+
+                    <ImagePickerField
+                      label="Capa da Vitrine da Loja"
+                      folder="banners"
+                      aspect="landscape"
+                      value={selectedBannerDraft}
+                      onChange={setSelectedBannerDraft}
+                      presets={STORE_BANNER_PRESETS}
+                      helperText="Escolha uma capa pronta (Frango Frito, Lanches, Pizzaria...), envie foto ou cole URL."
                     />
 
                     <div className="grid sm:grid-cols-2 gap-3 text-xs">
@@ -1539,6 +1555,17 @@ export const SuperAdminPanel: React.FC = () => {
                 }}
                 presets={STORE_LOGO_PRESETS}
                 helperText="Selecione uma logo pronta do segmento, envie a imagem do lojista ou informe a URL."
+              />
+
+              {/* Capa da vitrine */}
+              <ImagePickerField
+                label="Capa da Vitrine da Loja"
+                folder="banners"
+                aspect="landscape"
+                value={newStoreForm.bannerUrl}
+                onChange={(url) => setNewStoreForm({ ...newStoreForm, bannerUrl: url })}
+                presets={STORE_BANNER_PRESETS}
+                helperText="Opcional: escolha uma capa (Frango Frito, Lanches, Pizzaria...), envie foto ou cole a URL."
               />
 
               {/* Dados do responsável e identidade da loja */}

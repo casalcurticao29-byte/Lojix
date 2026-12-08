@@ -21,6 +21,7 @@ import {
   COMMERCIAL_SEGMENTS,
   GENERATED_ASSETS,
   getDefaultLogoForSegment,
+  STORE_BANNER_PRESETS,
   STORE_LOGO_PRESETS,
 } from '../../constants/commerce';
 import { useApp } from '../../context/AppContext';
@@ -571,6 +572,16 @@ export const MyStoreTab: React.FC<{ store: Store; onReload: () => Promise<void> 
           onChange={(url) => setForm({ ...form, logoUrl: url })}
           presets={STORE_LOGO_PRESETS}
           helperText="Escolha um ícone pronto, envie a logo da sua marca ou cole o link da imagem."
+        />
+
+        <ImagePickerField
+          label="Capa da Sua Loja / Vitrine"
+          folder="banners"
+          aspect="landscape"
+          value={form.bannerUrl}
+          onChange={(url) => setForm({ ...form, bannerUrl: url })}
+          presets={STORE_BANNER_PRESETS}
+          helperText="Escolha uma capa pronta (Frango Frito, Lanches, Pizzaria, Moda...), envie sua própria foto de capa ou cole um link."
         />
 
         <div className="grid sm:grid-cols-2 gap-4">

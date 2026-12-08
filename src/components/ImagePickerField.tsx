@@ -12,7 +12,7 @@ interface ImagePickerFieldProps {
   value: string;
   onChange: (url: string) => void;
   presets: PresetOption[];
-  folder: 'logos' | 'products';
+  folder: 'logos' | 'products' | 'banners';
   aspect?: 'square' | 'landscape';
   helperText?: string;
 }
@@ -63,7 +63,8 @@ export const ImagePickerField: React.FC<ImagePickerFieldProps> = ({
     setError('');
     setUploading(true);
     try {
-      const compressed = await compressImageFile(file, folder === 'logos' ? 512 : 800);
+      const maxSide = folder === 'logos' ? 512 : folder === 'banners' ? 1200 : 800;
+      const compressed = await compressImageFile(file, maxSide);
       const res = await fetch('/api/upload-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

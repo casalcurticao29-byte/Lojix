@@ -21,6 +21,7 @@ import {
   DEFAULT_ASSISTED_SETUP_FIRST_MONTH_PRICE,
   GENERATED_ASSETS,
   getDefaultLogoForSegment,
+  STORE_BANNER_PRESETS,
   STORE_LOGO_PRESETS,
 } from '../constants/commerce';
 import { useApp } from '../context/AppContext';
@@ -836,6 +837,7 @@ export const StoreRegistrationView: React.FC = () => {
     complement: '',
     segment: COMMERCIAL_SEGMENTS[0].name,
     logoUrl: getDefaultLogoForSegment(COMMERCIAL_SEGMENTS[0].name),
+    bannerUrl: GENERATED_ASSETS.bannerGastronomia as string,
   });
 
   useEffect(() => {
@@ -878,6 +880,7 @@ export const StoreRegistrationView: React.FC = () => {
         complement: form.complement,
         segment: form.segment,
         logoUrl: form.logoUrl,
+        bannerUrl: form.bannerUrl,
       });
       localStorage.setItem('multilojas_active_store', created.storeId);
       await refreshUserAndStores();
@@ -1039,6 +1042,16 @@ export const StoreRegistrationView: React.FC = () => {
                 }}
                 presets={STORE_LOGO_PRESETS}
                 helperText="Selecione uma logo da galeria, envie sua própria imagem ou informe uma URL."
+              />
+
+              <ImagePickerField
+                label="Escolha a Capa da Vitrine"
+                folder="banners"
+                aspect="landscape"
+                value={form.bannerUrl}
+                onChange={(url) => setForm({ ...form, bannerUrl: url })}
+                presets={STORE_BANNER_PRESETS}
+                helperText="Escolha uma capa pronta (como Frango Frito, Lanches, Pizzaria...), envie a foto do seu negócio ou cole uma URL."
               />
 
               <div className="pt-4 border-t border-slate-200 dark:border-slate-800">

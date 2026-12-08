@@ -74,7 +74,7 @@ async function startServer() {
       if (buffer.length === 0 || buffer.length > 1.5 * 1024 * 1024) {
         return res.status(400).json({ error: 'Arquivo excede o limite de 1,5 MB.' });
       }
-      const safePrefix = folder === 'logos' ? 'logo' : 'prod';
+      const safePrefix = folder === 'logos' ? 'logo' : folder === 'banners' ? 'banner' : 'prod';
       const filename = `${safePrefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
       fs.writeFileSync(path.join(uploadsDir, filename), buffer);
       return res.json({ url: `/uploads/${filename}` });
