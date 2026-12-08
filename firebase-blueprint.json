@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Configurações globais de identidade visual, suporte e termos da plataforma MULTILOJAS.",
+      "type": "object",
+      "properties": {
+        "platformName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "slogan": { "type": "string", "maxLength": 140 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "primaryColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "domain": { "type": "string", "maxLength": 120 },
+        "supportEmail": { "type": "string", "maxLength": 120 },
+        "supportWhatsapp": { "type": "string", "maxLength": 24 },
+        "assistedSetupFirstMonthPrice": { "type": "number" },
+        "termsOfUse": { "type": "string", "maxLength": 12000 },
+        "privacyPolicy": { "type": "string", "maxLength": 12000 },
+        "maintenanceNotice": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platformName", "slogan", "primaryColor", "updatedAt"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Plano comercial configurável sem comissão sobre vendas.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 240 },
+        "priceMonthly": { "type": "number" },
+        "minSales": { "type": "integer" },
+        "maxSales": { "type": "integer" },
+        "trialDays": { "type": "integer" },
+        "isCustomPrice": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "priceMonthly", "minSales", "maxSales", "trialDays", "isActive", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil público básico do usuário autenticado (sem PII sensível).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["merchant", "employee", "customer"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "mustChangePassword": { "type": "boolean" },
+        "provisionedByAdmin": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Dados pessoais (PII) isolados do usuário conforme LGPD.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "whatsapp": { "type": "string", "maxLength": 24 },
+        "cpf": { "type": "string", "maxLength": 20 },
+        "cep": { "type": "string", "maxLength": 12 },
+        "state": { "type": "string", "maxLength": 4 },
+        "city": { "type": "string", "maxLength": 80 },
+        "neighborhood": { "type": "string", "maxLength": 80 },
+        "street": { "type": "string", "maxLength": 140 },
+        "number": { "type": "string", "maxLength": 20 },
+        "complement": { "type": "string", "maxLength": 80 },
+        "lgpdAcceptedAt": { "type": "string", "format": "date-time" },
+        "deletionRequestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Índice de vínculos do usuário com estabelecimentos para carregamento rápido.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "storeName": { "type": "string", "maxLength": 100 },
+        "storeSlug": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "manager", "seller", "cashier", "stockist", "attendant", "courier"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "storeId", "storeName", "storeSlug", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Estabelecimento comercial multiloja e vitrine pública.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "slug": { "type": "string", "pattern": "^[a-z0-9\\-]+$", "maxLength": 80 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "fantasyName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "segment": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 400 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "accentColor": { "type": "string", "maxLength": 16 },
+        "whatsapp": { "type": "string", "maxLength": 24 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 4 },
+        "neighborhood": { "type": "string", "maxLength": 80 },
+        "street": { "type": "string", "maxLength": 140 },
+        "number": { "type": "string", "maxLength": 20 },
+        "openingHours": { "type": "string", "maxLength": 120 },
+        "deliveryEnabled": { "type": "boolean" },
+        "pickupEnabled": { "type": "boolean" },
+        "deliveryFee": { "type": "number" },
+        "deliveryZones": { "type": "array" },
+        "freeDeliveryMin": { "type": "number" },
+        "minOrderValue": { "type": "number" },
+        "allowNegativeStock": { "type": "boolean" },
+        "paymentMethods": { "type": "array" },
+        "status": { "type": "string", "enum": ["trial", "active", "suspended", "cancelled"] },
+        "planId": { "type": "string", "maxLength": 40 },
+        "assistedSetupEnabled": { "type": "boolean" },
+        "assistedSetupFirstMonthPrice": { "type": "number" },
+        "assistedSetupFeePaid": { "type": "boolean" },
+        "trialStartAt": { "type": "string", "format": "date-time" },
+        "trialEndsAt": { "type": "string", "format": "date-time" },
+        "monthlySalesCount": { "type": "integer" },
+        "monthlySalesMonth": { "type": "string", "maxLength": 10 },
+        "isPublished": { "type": "boolean" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "slug", "ownerId", "fantasyName", "segment", "status", "planId", "monthlySalesCount", "isPublished", "createdAt", "updatedAt"]
+    },
+    "StorePrivateDetails": {
+      "title": "StorePrivateDetails",
+      "description": "Dados fiscais e observações administrativas privadas da loja.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "legalName": { "type": "string", "maxLength": 140 },
+        "cpfCnpj": { "type": "string", "maxLength": 24 },
+        "ownerEmail": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "cep": { "type": "string", "maxLength": 12 },
+        "complement": { "type": "string", "maxLength": 80 },
+        "adminNotes": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "ownerName", "cpfCnpj", "ownerEmail", "updatedAt"]
+    },
+    "StoreMember": {
+      "title": "StoreMember",
+      "description": "Funcionário e matriz de permissões granulares vinculados à loja.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "role": { "type": "string", "enum": ["owner", "manager", "seller", "cashier", "stockist", "attendant", "courier"] },
+        "isAvailable": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "uid", "name", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Produto do catálogo com preços, estoque e variações.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "barcode": { "type": "string", "maxLength": 60 },
+        "costPrice": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 16 },
+        "isCombo": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "name", "costPrice", "salePrice", "stock", "minStock", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido de loja virtual / delivery com token de rastreamento em tempo real.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 30 },
+        "trackingToken": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 24 },
+        "deliveryType": { "type": "string", "enum": ["delivery", "pickup"] },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["received", "accepted", "preparing", "ready", "collected", "on_the_way", "delivered", "rejected", "cancelled"] },
+        "dispatchToken": { "type": "string", "maxLength": 64 },
+        "collectedAt": { "type": "string", "format": "date-time" },
+        "total": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "orderNumber", "trackingToken", "customerName", "deliveryType", "status", "total", "createdAt", "updatedAt"]
+    },
+    "LiveTracking": {
+      "title": "LiveTracking",
+      "description": "Telemetria pública de entrega vinculada a token único para o link ACOMPANHE O PEDIDO.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "storeName": { "type": "string", "maxLength": 100 },
+        "orderId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 30 },
+        "trackingToken": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["received", "accepted", "preparing", "ready", "collected", "on_the_way", "delivered", "rejected", "cancelled"] },
+        "courierName": { "type": "string", "maxLength": 80 },
+        "courierLat": { "type": "number" },
+        "courierLng": { "type": "number" },
+        "storeLat": { "type": "number" },
+        "storeLng": { "type": "number" },
+        "customerLat": { "type": "number" },
+        "customerLng": { "type": "number" },
+        "etaMinutes": { "type": "integer" },
+        "distanceKm": { "type": "number" },
+        "routeProgress": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "storeName", "orderId", "orderNumber", "trackingToken", "status", "updatedAt"]
+    },
+    "CourierDispatch": {
+      "title": "CourierDispatch",
+      "description": "Comanda virtual e dados de despacho do entregador vinculada a token único gerado no comando PEDIDO COLETADO.",
+      "type": "object",
+      "properties": {
+        "dispatchToken": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "storeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "storeName": { "type": "string", "maxLength": 100 },
+        "orderId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 30 },
+        "trackingToken": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["received", "accepted", "preparing", "ready", "collected", "on_the_way", "delivered", "rejected", "cancelled"] },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 24 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "courierName": { "type": "string", "maxLength": 80 },
+        "courierPhone": { "type": "string", "maxLength": 24 },
+        "total": { "type": "number" },
+        "collectedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dispatchToken", "storeId", "storeName", "orderId", "orderNumber", "trackingToken", "status", "customerName", "total", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/platform_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Configurações visuais e institucionais da plataforma."
+    },
+    "/admins/{uid}": {
+      "schema": "Admin",
+      "description": "Lista segura de Super Administradores."
+    },
+    "/plans/{planId}": {
+      "schema": { "$ref": "#/entities/Plan" },
+      "description": "Planos de assinatura da plataforma."
+    },
+    "/broadcasts/{broadcastId}": {
+      "schema": "Broadcast",
+      "description": "Comunicados e avisos administrativos."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis básicos dos usuários."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Dados pessoais (PII) protegidos do usuário."
+    },
+    "/user_memberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Vínculos de lojas por usuário."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Lojas e vitrines públicas."
+    },
+    "/stores/{storeId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/StorePrivateDetails" },
+      "description": "Dados fiscais privados da loja."
+    },
+    "/stores/{storeId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/StoreMember" },
+      "description": "Funcionários e permissões por loja."
+    },
+    "/stores/{storeId}/branches/{branchId}": {
+      "schema": "Branch",
+      "description": "Filiais do estabelecimento."
+    },
+    "/stores/{storeId}/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Categorias de produtos da loja."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo de produtos da loja."
+    },
+    "/stores/{storeId}/inventory_movements/{movementId}": {
+      "schema": "InventoryMovement",
+      "description": "Histórico transacional de estoque."
+    },
+    "/stores/{storeId}/suppliers/{supplierId}": {
+      "schema": "Supplier",
+      "description": "Fornecedores da loja."
+    },
+    "/stores/{storeId}/purchases/{purchaseId}": {
+      "schema": "Purchase",
+      "description": "Compras e reposições de estoque."
+    },
+    "/stores/{storeId}/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Base de clientes e fidelização da loja."
+    },
+    "/stores/{storeId}/coupons/{couponId}": {
+      "schema": "Coupon",
+      "description": "Cupons promocionais da loja."
+    },
+    "/stores/{storeId}/sales/{saleId}": {
+      "schema": "Sale",
+      "description": "Vendas registradas (PDV e online)."
+    },
+    "/stores/{storeId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pedidos de entrega e retirada."
+    },
+    "/stores/{storeId}/cash_registers/{registerId}": {
+      "schema": "CashRegister",
+      "description": "Turnos de abertura e fechamento de caixa."
+    },
+    "/stores/{storeId}/cash_movements/{movementId}": {
+      "schema": "CashMovement",
+      "description": "Movimentações de caixa (sangria, reforço, vendas)."
+    },
+    "/stores/{storeId}/financial_entries/{entryId}": {
+      "schema": "FinancialEntry",
+      "description": "Contas a pagar, receber e despesas."
+    },
+    "/stores/{storeId}/subscriptions/{subId}": {
+      "schema": "Subscription",
+      "description": "Assinatura ativa ou em teste da loja."
+    },
+    "/stores/{storeId}/payments/{paymentId}": {
+      "schema": "Payment",
+      "description": "Pagamentos de assinatura da loja."
+    },
+    "/stores/{storeId}/notifications/{notifId}": {
+      "schema": "Notification",
+      "description": "Notificações operacionais da loja."
+    },
+    "/stores/{storeId}/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Trilha de auditoria da loja."
+    },
+    "/tracking/{trackingId}": {
+      "schema": { "$ref": "#/entities/LiveTracking" },
+      "description": "Rastreamento ao vivo por token exclusivo para o cliente (ACOMPANHE O PEDIDO)."
+    },
+    "/courier_dispatches/{dispatchToken}": {
+      "schema": { "$ref": "#/entities/CourierDispatch" },
+      "description": "Comanda virtual do entregador gerada no comando PEDIDO COLETADO."
+    },
+    "/platform_audit_logs/{logId}": {
+      "schema": "PlatformAuditLog",
+      "description": "Auditoria global do Super Administrador."
+    }
+  }
+}

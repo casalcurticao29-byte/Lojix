@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: lojix-app
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: NODE_ENV=production node server.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.20.0
+      - key: SUPER_ADMIN_EMAIL
+        value: casalcurticao29@gmail.com
+      - key: GEMINI_API_KEY
+        sync: false

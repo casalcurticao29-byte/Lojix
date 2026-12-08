@@ -1,0 +1,6 @@
+{
+  "name": "MULTILOJAS",
+  "description": "Plataforma SaaS multilojas para pequenos e médios comerciantes brasileiros: PDV, estoque, financeiro, loja virtual, entregas com rastreamento ao vivo e gestão multiloja.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
