@@ -441,14 +441,26 @@ export const MerchantPanel: React.FC = () => {
               <LogOut className="w-3.5 h-3.5" /> Sair
             </button>
           </div>
-          {isSuperAdmin && !supportModeStore && (
+          {isSuperAdmin && !supportModeStore ? (
             <button
               onClick={() => navigate('/admin')}
               className="w-full py-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold"
             >
               Voltar ao Super Admin
             </button>
-          )}
+          ) : !supportModeStore ? (
+            <div className="pt-1 space-y-1.5">
+              <p className="text-[11px] text-slate-500 truncate px-1" title={user.email || ''}>
+                Conta: {user.email}
+              </p>
+              <button
+                onClick={() => logout('/admin')}
+                className="w-full py-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold"
+              >
+                Trocar conta / Painel ADM
+              </button>
+            </div>
+          ) : null}
         </div>
       </aside>
 
@@ -732,7 +744,8 @@ export const MerchantPanel: React.FC = () => {
               })}
             </div>
             <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              {isSuperAdmin && !supportModeStore && (
+              <p className="text-[11px] text-slate-500 truncate px-1">{user.email}</p>
+              {isSuperAdmin && !supportModeStore ? (
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
@@ -742,7 +755,17 @@ export const MerchantPanel: React.FC = () => {
                 >
                   <Shield className="w-3.5 h-3.5" /> Ir para Painel Super Admin
                 </button>
-              )}
+              ) : !supportModeStore ? (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logout('/admin');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Shield className="w-3.5 h-3.5" /> Trocar conta / Painel ADM
+                </button>
+              ) : null}
               <button
                 onClick={logout}
                 className="w-full py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold"

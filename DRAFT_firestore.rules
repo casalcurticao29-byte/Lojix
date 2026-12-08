@@ -36,8 +36,8 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isVerified() && (
-        request.auth.token.email == 'casalcurticao29@gmail.com' ||
+      return isAuthenticatedUser() && (
+        (isVerified() && request.auth.token.email == 'casalcurticao29@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -113,7 +113,7 @@ service cloud.firestore {
     }
 
     match /admins/{uid} {
-      allow get: if isVerified() && (isOwner(uid) || isSuperAdmin());
+      allow get: if isAuthenticatedUser() && (isOwner(uid) || isSuperAdmin());
       allow list: if isSuperAdmin();
       allow create: if isSuperAdmin() && isValidId(uid) && isValidAdminDoc(incoming()) && incoming().createdAt == request.time;
       allow update, delete: if isSuperAdmin() && isValidId(uid);

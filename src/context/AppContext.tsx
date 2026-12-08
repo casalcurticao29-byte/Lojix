@@ -80,7 +80,7 @@ interface AppContextValue {
   resetPassword: (email: string) => Promise<void>;
   completeFirstLoginPasswordChange: (newPassword: string, currentTempPassword?: string) => Promise<boolean>;
   configureAdminPassword: (newPassword: string, currentPassword?: string) => Promise<boolean>;
-  logout: () => Promise<void>;
+  logout: (redirectPath?: unknown) => Promise<void>;
   selectStore: (storeId: string) => Promise<void>;
   enterSupportView: (store: Store) => Promise<void>;
   exitSupportView: () => void;
@@ -209,7 +209,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const adminCheck =
       current.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() && current.emailVerified;
     let isAdm = adminCheck;
-    if (!isAdm && current.emailVerified) {
+    if (!isAdm && !current.isAnonymous) {
       try {
         const admSnap = await getDoc(doc(db, 'admins', current.uid));
         isAdm = admSnap.exists();
@@ -269,19 +269,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const signInGoogle = async (preferredRole: UserRole = 'merchant'): Promise<User | null> => {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
-      await syncUserAccount(
-        cred.user.uid,
-        cred.user.displayName || 'Usuário',
-        cred.user.email || '',
-        preferredRole,
-        cred.user.photoURL || undefined
-      );
+      try {
+        await syncUserAccount(
+          cred.user.uid,
+          cred.user.displayName || 'Usuário',
+          cred.user.email || '',
+          preferredRole,
+          cred.user.photoURL || undefined
+        );
+      } catch (syncErr) {
+        console.warn('Aviso ao sincronizar perfil Google:', syncErr);
+      }
       await refreshUserAndStores();
       notify('success', `Bem-vindo(a), ${cred.user.displayName || cred.user.email}!`);
       return cred.user;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao entrar com Google.';
-      notify('error', msg);
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        notify(
+          'error',
+          'Este domínio precisa estar em Domínios Autorizados no Firebase Console (Authentication > Configurações > Domínios autorizados).'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        notify(
+          'error',
+          'O navegador bloqueou a janela do Google. Libere pop-ups para este site ou use e-mail e senha.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        notify('info', 'Login com Google cancelado.');
+      } else {
+        const msg = err instanceof Error ? err.message : 'Falha ao entrar com Google.';
+        notify('error', msg);
+      }
       return null;
     }
   };
@@ -478,11 +497,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const logout = async () => {
+  const logout = async (redirectPath?: unknown) => {
     await signOut(auth);
     setSupportModeStore(null);
     setActiveStore(null);
-    navigate('/');
+    const target = typeof redirectPath === 'string' ? redirectPath : '/';
+    navigate(target);
     notify('info', 'Você saiu da sua conta.');
   };
 

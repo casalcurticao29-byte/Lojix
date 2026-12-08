@@ -212,6 +212,10 @@ export const LandingView: React.FC = () => {
                   Área do cliente
                 </button>
                 <span aria-hidden="true">·</span>
+                <button onClick={() => navigate('/admin')} className="underline hover:text-slate-900 dark:hover:text-white">
+                  Painel ADM
+                </button>
+                <span aria-hidden="true">·</span>
                 <button onClick={logout} className="underline hover:text-red-600">
                   Sair
                 </button>
@@ -495,6 +499,15 @@ export const LandingView: React.FC = () => {
         onOpenTerms={() => setLegalModal('terms')}
         onOpenPrivacy={() => setLegalModal('privacy')}
       />
+      <div className="bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 py-3 text-center">
+        <button
+          type="button"
+          onClick={() => navigate('/admin')}
+          className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white underline"
+        >
+          Acesso Administrativo (Super Admin)
+        </button>
+      </div>
       <SupportWhatsAppButton variant="floating" />
 
       {legalModal && (
@@ -520,7 +533,7 @@ export const LandingView: React.FC = () => {
 };
 
 export const AuthView: React.FC = () => {
-  const { authReady, signInGoogle, signInEmail, registerEmail, resetPassword, navigate, notify, user, userProfile, memberships, isSuperAdmin, platformSettings } = useApp();
+  const { authReady, signInGoogle, signInEmail, registerEmail, resetPassword, logout, navigate, notify, user, userProfile, memberships, isSuperAdmin, platformSettings } = useApp();
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [role, setRole] = useState<'merchant' | 'customer' | 'admin'>('merchant');
   const [name, setName] = useState('');
@@ -533,6 +546,9 @@ export const AuthView: React.FC = () => {
     if (!authReady || !user || userProfile?.mustChangePassword) return;
     if (isSuperAdmin) {
       navigate('/admin');
+      return;
+    }
+    if (role === 'admin') {
       return;
     }
     if (user.emailVerified || userProfile?.provisionedByAdmin || memberships.length > 0) {
@@ -643,6 +659,21 @@ export const AuthView: React.FC = () => {
             Super Admin
           </button>
         </div>
+
+        {role === 'admin' && user && !isSuperAdmin && (
+          <div className="mt-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs space-y-2">
+            <p className="text-amber-900 dark:text-amber-200">
+              Você está conectado como <strong>{user.email}</strong> (conta sem permissão ADM).
+            </p>
+            <button
+              type="button"
+              onClick={() => logout('/admin')}
+              className="w-full py-2 rounded-lg bg-slate-900 text-white font-semibold"
+            >
+              Sair e entrar no Painel ADM
+            </button>
+          </div>
+        )}
 
         <button
           type="button"

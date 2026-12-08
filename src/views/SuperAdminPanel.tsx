@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { sendEmailVerification } from 'firebase/auth';
 import {
   ArrowLeft,
   Bell,
@@ -17,9 +18,11 @@ import {
   PauseCircle,
   PlayCircle,
   PlusCircle,
+  RefreshCw,
   Search,
   Settings,
   Shield,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Store as StoreIcon,
@@ -58,6 +61,7 @@ import { buildWhatsAppUrl, daysRemaining, formatBRL, formatDateBR } from '../uti
 
 export const SuperAdminPanel: React.FC = () => {
   const {
+    authReady,
     user,
     isSuperAdmin,
     memberships,
@@ -68,11 +72,17 @@ export const SuperAdminPanel: React.FC = () => {
     notify,
     enterSupportView,
     configureAdminPassword,
+    signInGoogle,
+    signInEmail,
     resetPassword,
     logout,
     refreshPlatform,
     refreshUserAndStores,
   } = useApp();
+
+  const [adminLoginEmail, setAdminLoginEmail] = useState(SUPER_ADMIN_EMAIL);
+  const [adminLoginPass, setAdminLoginPass] = useState('');
+  const [adminAuthBusy, setAdminAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<'dashboard' | 'stores' | 'new_store' | 'plans' | 'comms' | 'admin_access' | 'settings'>('dashboard');
   const [stores, setStores] = useState<Store[]>([]);
@@ -202,21 +212,217 @@ export const SuperAdminPanel: React.FC = () => {
     }
   }, [isSuperAdmin]);
 
-  if (!isSuperAdmin || !user) {
+  if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center">
-          <Shield className="w-10 h-10 text-red-500 mx-auto" />
-          <h1 className="mt-3 text-xl font-bold">Acesso Restrito</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Somente o Super Administrador autorizado pode acessar o console principal.
+        <div className="max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-3">
+          <Shield className="w-9 h-9 text-emerald-600 mx-auto animate-pulse" />
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Verificando acesso de Super Administrador...
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 space-y-4">
+          <div className="text-center">
+            <div className="w-12 h-12 rounded-2xl bg-slate-900 dark:bg-emerald-600 text-white flex items-center justify-center mx-auto">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <h1 className="mt-3 text-xl font-extrabold text-slate-900 dark:text-white">
+              Acesso ao Painel Super Admin
+            </h1>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Entre com sua conta administradora para gerenciar lojas, planos e acessos.
+            </p>
+          </div>
+
           <button
-            onClick={() => navigate('/')}
-            className="mt-5 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold"
+            type="button"
+            disabled={adminAuthBusy}
+            onClick={async () => {
+              setAdminAuthBusy(true);
+              try {
+                await signInGoogle('merchant');
+              } finally {
+                setAdminAuthBusy(false);
+              }
+            }}
+            className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition disabled:opacity-50"
           >
-            Voltar ao início
+            <ShieldCheck className="w-4 h-4" />
+            Entrar com Google (Super Admin)
           </button>
+
+          <div className="flex items-center gap-3 text-xs text-slate-400">
+            <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+            <span>ou com e-mail e senha</span>
+            <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setAdminAuthBusy(true);
+              try {
+                await signInEmail(adminLoginEmail, adminLoginPass);
+              } finally {
+                setAdminAuthBusy(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div>
+              <label className="block text-xs font-semibold mb-1">E-mail do Administrador</label>
+              <input
+                type="email"
+                required
+                value={adminLoginEmail}
+                onChange={(e) => setAdminLoginEmail(e.target.value)}
+                placeholder="admin@seudominio.com"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Senha</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={adminLoginPass}
+                onChange={(e) => setAdminLoginPass(e.target.value)}
+                placeholder="Digite sua senha"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={adminAuthBusy}
+              className="w-full py-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:opacity-90 text-white text-sm font-semibold disabled:opacity-50"
+            >
+              {adminAuthBusy ? 'Entrando...' : 'Entrar no Painel ADM'}
+            </button>
+          </form>
+
+          <div className="flex items-center justify-between pt-1 text-xs">
+            <button
+              type="button"
+              onClick={() => resetPassword(adminLoginEmail)}
+              className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline"
+            >
+              Recuperar senha por e-mail
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="text-slate-500 hover:underline"
+            >
+              Voltar ao início
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isSuperAdmin) {
+    const isUnverifiedMasterAdmin =
+      user.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() && !user.emailVerified;
+
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-4">
+          <Shield className="w-10 h-10 text-amber-500 mx-auto" />
+          <div>
+            <h1 className="text-xl font-bold">
+              {isUnverifiedMasterAdmin ? 'Confirmação de E-mail Pendente' : 'Conta sem Acesso Super Admin'}
+            </h1>
+            <p className="mt-2 text-xs text-slate-500">
+              Conectado atualmente como:{' '}
+              <strong className="text-slate-800 dark:text-slate-200">{user.email || user.uid}</strong>
+            </p>
+            <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {isUnverifiedMasterAdmin
+                ? 'Você entrou com e-mail e senha sem confirmar o link de verificação. Entre usando o botão Google abaixo para liberar imediatamente, ou confirme o e-mail enviado.'
+                : 'Você está conectado em uma conta de lojista ou cliente (ex: loja teste). Entre com a conta Google ou e-mail/senha de Super Administrador.'}
+            </p>
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            <button
+              type="button"
+              disabled={adminAuthBusy}
+              onClick={async () => {
+                setAdminAuthBusy(true);
+                try {
+                  await signInGoogle('merchant');
+                } finally {
+                  setAdminAuthBusy(false);
+                }
+              }}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Entrar com Google (Super Admin)
+            </button>
+
+            {isUnverifiedMasterAdmin ? (
+              <>
+                <button
+                  type="button"
+                  disabled={adminAuthBusy}
+                  onClick={async () => {
+                    setAdminAuthBusy(true);
+                    try {
+                      await user.reload();
+                      await refreshUserAndStores();
+                      notify('info', 'Status da conta atualizado.');
+                    } finally {
+                      setAdminAuthBusy(false);
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Já confirmei meu e-mail, atualizar
+                </button>
+                <button
+                  type="button"
+                  disabled={adminAuthBusy}
+                  onClick={async () => {
+                    try {
+                      await sendEmailVerification(user);
+                      notify('success', 'Link de confirmação reenviado para seu e-mail!');
+                    } catch {
+                      notify('error', 'Aguarde alguns instantes antes de solicitar outro link.');
+                    }
+                  }}
+                  className="w-full py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                >
+                  Reenviar link de confirmação
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => logout('/admin')}
+                className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sair desta conta e usar Login/Senha ADM
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="w-full py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300"
+            >
+              Voltar ao início
+            </button>
+          </div>
         </div>
       </div>
     );
