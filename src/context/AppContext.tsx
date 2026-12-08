@@ -2,8 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  linkWithCredential,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -77,6 +79,7 @@ interface AppContextValue {
   registerEmail: (name: string, email: string, pass: string, role: UserRole) => Promise<User | null>;
   resetPassword: (email: string) => Promise<void>;
   completeFirstLoginPasswordChange: (newPassword: string, currentTempPassword?: string) => Promise<boolean>;
+  configureAdminPassword: (newPassword: string, currentPassword?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   selectStore: (storeId: string) => Promise<void>;
   enterSupportView: (store: Store) => Promise<void>;
@@ -400,6 +403,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const configureAdminPassword = async (
+    newPassword: string,
+    currentPassword?: string
+  ): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current || !current.email) return false;
+    if (newPassword.length < 6) {
+      notify('error', 'A senha deve ter pelo menos 6 caracteres.');
+      return false;
+    }
+
+    const hasPasswordProvider = current.providerData.some((p) => p.providerId === 'password');
+    const hasGoogleProvider = current.providerData.some((p) => p.providerId === 'google.com');
+
+    try {
+      if (!hasPasswordProvider) {
+        const cred = EmailAuthProvider.credential(current.email, newPassword);
+        try {
+          await linkWithCredential(current, cred);
+        } catch (err: unknown) {
+          const code = (err as { code?: string })?.code || '';
+          if (code === 'auth/requires-recent-login' && hasGoogleProvider) {
+            await reauthenticateWithPopup(current, googleProvider);
+            await linkWithCredential(current, cred);
+          } else {
+            throw err;
+          }
+        }
+        await current.reload().catch(() => undefined);
+        setUser(auth.currentUser);
+        notify('success', 'Senha configurada! Agora você pode entrar com e-mail e senha ou com Google.');
+        return true;
+      }
+
+      try {
+        await updatePassword(current, newPassword);
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/requires-recent-login') {
+          if (currentPassword) {
+            const cred = EmailAuthProvider.credential(current.email, currentPassword);
+            await reauthenticateWithCredential(current, cred);
+            await updatePassword(current, newPassword);
+          } else if (hasGoogleProvider) {
+            await reauthenticateWithPopup(current, googleProvider);
+            await updatePassword(current, newPassword);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
+      notify('success', 'Senha do administrador atualizada com sucesso!');
+      return true;
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        notify(
+          'error',
+          'Ative o provedor E-mail/senha no Firebase Console (Authentication > Método de login) para habilitar login com senha.'
+        );
+      } else if (code === 'auth/requires-recent-login') {
+        notify('error', 'Informe sua senha atual para confirmar a alteração.');
+      } else if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        notify('error', 'A senha atual informada está incorreta.');
+      } else if (code === 'auth/weak-password') {
+        notify('error', 'Escolha uma senha mais forte (mínimo 6 caracteres).');
+      } else {
+        notify('error', err instanceof Error ? err.message : 'Não foi possível salvar a senha.');
+      }
+      return false;
+    }
+  };
+
   const logout = async () => {
     await signOut(auth);
     setSupportModeStore(null);
@@ -465,6 +543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         registerEmail,
         resetPassword,
         completeFirstLoginPasswordChange,
+        configureAdminPassword,
         logout,
         selectStore,
         enterSupportView,

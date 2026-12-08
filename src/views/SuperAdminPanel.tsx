@@ -5,8 +5,11 @@ import {
   Building2,
   CheckCircle2,
   Copy,
+  Edit3,
   Eye,
   KeyRound,
+  Lock,
+  LogOut,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -34,11 +37,15 @@ import {
   getDefaultLogoForSegment,
   PRODUCT_IMAGE_PRESETS,
   STORE_LOGO_PRESETS,
+  SUPER_ADMIN_EMAIL,
 } from '../constants/commerce';
 import { useApp } from '../context/AppContext';
 import {
+  adminCreateExtraAdmin,
+  adminDeleteStore,
   adminProvisionMerchantAndStore,
   adminUpdateStore,
+  fetchAdminsList,
   fetchAllStoresForAdmin,
   fetchStorePrivateDetails,
   InitialAdminProductInput,
@@ -53,17 +60,21 @@ export const SuperAdminPanel: React.FC = () => {
   const {
     user,
     isSuperAdmin,
+    memberships,
     platformSettings,
     plans,
     broadcasts,
     navigate,
     notify,
     enterSupportView,
+    configureAdminPassword,
+    resetPassword,
+    logout,
     refreshPlatform,
     refreshUserAndStores,
   } = useApp();
 
-  const [tab, setTab] = useState<'dashboard' | 'stores' | 'new_store' | 'plans' | 'comms' | 'settings'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'stores' | 'new_store' | 'plans' | 'comms' | 'admin_access' | 'settings'>('dashboard');
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -71,6 +82,39 @@ export const SuperAdminPanel: React.FC = () => {
   const [selectedPrivate, setSelectedPrivate] = useState<StorePrivateDetails | null>(null);
   const [adminNotes, setAdminNotes] = useState('');
   const [selectedLogoDraft, setSelectedLogoDraft] = useState('');
+  const [savingStoreEdit, setSavingStoreEdit] = useState(false);
+  const [storeEditDraft, setStoreEditDraft] = useState({
+    fantasyName: '',
+    slug: '',
+    segment: COMMERCIAL_SEGMENTS[0].name,
+    whatsapp: '',
+    city: '',
+    state: 'SP',
+    neighborhood: '',
+    street: '',
+    number: '',
+    openingHours: '',
+    deliveryFee: 0,
+    description: '',
+    isPublished: true,
+    ownerName: '',
+    legalName: '',
+    cpfCnpj: '',
+    ownerEmail: '',
+    phone: '',
+    cep: '',
+  });
+  const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
+  const [deletingStore, setDeletingStore] = useState(false);
+
+  // Configuração de acesso e senha do Super Administrador
+  const [adminCurrentPass, setAdminCurrentPass] = useState('');
+  const [adminNewPass, setAdminNewPass] = useState('');
+  const [adminConfirmPass, setAdminConfirmPass] = useState('');
+  const [savingAdminPass, setSavingAdminPass] = useState(false);
+  const [adminsList, setAdminsList] = useState<{ uid: string; email: string; displayName?: string }[]>([]);
+  const [extraAdminForm, setExtraAdminForm] = useState({ name: '', email: '', password: '' });
+  const [creatingExtraAdmin, setCreatingExtraAdmin] = useState(false);
 
   // Ficha de cadastro de loja pelo Super Admin (para lojista ou para o próprio ADM)
   const [provisionMode, setProvisionMode] = useState<'merchant' | 'self_admin'>('merchant');
@@ -139,8 +183,12 @@ export const SuperAdminPanel: React.FC = () => {
   const loadStores = async () => {
     setLoading(true);
     try {
-      const list = await fetchAllStoresForAdmin();
+      const [list, adms] = await Promise.all([
+        fetchAllStoresForAdmin(),
+        fetchAdminsList().catch(() => []),
+      ]);
       setStores(list);
+      setAdminsList(adms);
     } catch {
       notify('error', 'Erro ao carregar lojas da plataforma.');
     } finally {
@@ -177,9 +225,115 @@ export const SuperAdminPanel: React.FC = () => {
   const openStoreDetails = async (store: Store) => {
     setSelectedStore(store);
     setSelectedLogoDraft(store.logoUrl || getDefaultLogoForSegment(store.segment));
+    setStoreEditDraft({
+      fantasyName: store.fantasyName,
+      slug: store.slug,
+      segment: store.segment,
+      whatsapp: store.whatsapp || '',
+      city: store.city || '',
+      state: store.state || 'SP',
+      neighborhood: store.neighborhood || '',
+      street: store.street || '',
+      number: store.number || '',
+      openingHours: store.openingHours || '',
+      deliveryFee: Number(store.deliveryFee || 0),
+      description: store.description || '',
+      isPublished: store.isPublished,
+      ownerName: '',
+      legalName: '',
+      cpfCnpj: '',
+      ownerEmail: '',
+      phone: '',
+      cep: '',
+    });
     const priv = await fetchStorePrivateDetails(store.storeId);
     setSelectedPrivate(priv);
     setAdminNotes(priv?.adminNotes || '');
+    if (priv) {
+      setStoreEditDraft((prev) => ({
+        ...prev,
+        ownerName: priv.ownerName || '',
+        legalName: priv.legalName || '',
+        cpfCnpj: priv.cpfCnpj || '',
+        ownerEmail: priv.ownerEmail || '',
+        phone: priv.phone || '',
+        cep: priv.cep || '',
+      }));
+    }
+  };
+
+  const handleSaveFullStoreEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStore) return;
+    setSavingStoreEdit(true);
+    try {
+      const storeUpdates: Partial<Store> = {
+        fantasyName: storeEditDraft.fantasyName.trim(),
+        slug: storeEditDraft.slug.trim(),
+        segment: storeEditDraft.segment,
+        whatsapp: storeEditDraft.whatsapp.trim(),
+        city: storeEditDraft.city.trim(),
+        state: storeEditDraft.state,
+        neighborhood: storeEditDraft.neighborhood.trim(),
+        street: storeEditDraft.street.trim(),
+        number: storeEditDraft.number.trim(),
+        openingHours: storeEditDraft.openingHours.trim(),
+        deliveryFee: Math.max(0, Number(storeEditDraft.deliveryFee || 0)),
+        description: storeEditDraft.description.trim(),
+        isPublished: storeEditDraft.isPublished,
+        logoUrl: selectedLogoDraft || selectedStore.logoUrl,
+      };
+      const privUpdates: Partial<StorePrivateDetails> = {
+        ownerName: storeEditDraft.ownerName.trim() || undefined,
+        legalName: storeEditDraft.legalName.trim() || undefined,
+        cpfCnpj: storeEditDraft.cpfCnpj.trim() || undefined,
+        ownerEmail: storeEditDraft.ownerEmail.trim() || undefined,
+        phone: storeEditDraft.phone.trim() || undefined,
+        cep: storeEditDraft.cep.trim() || undefined,
+      };
+      await adminUpdateStore(
+        selectedStore.storeId,
+        storeUpdates,
+        adminNotes,
+        user.uid,
+        user.email || '',
+        'ADMIN_EDIT_STORE_FULL',
+        privUpdates
+      );
+      await loadStores();
+      await refreshUserAndStores();
+      setSelectedStore(null);
+      notify('success', `Dados da loja "${storeUpdates.fantasyName}" atualizados!`);
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Erro ao atualizar dados da loja.');
+    } finally {
+      setSavingStoreEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteStore = async () => {
+    if (!storeToDelete) return;
+    setDeletingStore(true);
+    try {
+      await adminDeleteStore(
+        storeToDelete.storeId,
+        storeToDelete.fantasyName,
+        user.uid,
+        user.email || ''
+      );
+      if (selectedStore?.storeId === storeToDelete.storeId) {
+        setSelectedStore(null);
+      }
+      const deletedName = storeToDelete.fantasyName;
+      setStoreToDelete(null);
+      await loadStores();
+      await refreshUserAndStores();
+      notify('success', `Loja "${deletedName}" excluída permanentemente!`);
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Erro ao excluir loja.');
+    } finally {
+      setDeletingStore(false);
+    }
   };
 
   const handleProvisionSubmit = async (e: React.FormEvent) => {
@@ -315,33 +469,58 @@ export const SuperAdminPanel: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate('/')}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <img
-            src={platformSettings.logoUrl || APP_ICON_URL}
-            alt={platformSettings.platformName || 'LOJIX'}
-            className="w-9 h-9 rounded-xl object-cover shrink-0"
-          />
-          <div>
-            <h1 className="text-base sm:text-lg font-extrabold">
-              {platformSettings.platformName || 'LOJIX'} · Super Administrador
-            </h1>
-            <p className="text-xs text-slate-500">{user.email}</p>
+      <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => navigate('/')}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0"
+              title="Voltar ao início"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <img
+              src={platformSettings.logoUrl || APP_ICON_URL}
+              alt={platformSettings.platformName || 'LOJIX'}
+              className="w-9 h-9 rounded-xl object-cover shrink-0"
+            />
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-lg font-extrabold truncate">
+                {platformSettings.platformName || 'LOJIX'} · Super Admin
+              </h1>
+              <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {memberships.length > 0 && (
+              <button
+                onClick={() => navigate('/painel')}
+                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <StoreIcon className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="hidden sm:inline">Minhas Lojas</span>
+              </button>
+            )}
+            <button
+              onClick={logout}
+              className="px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 text-xs font-semibold inline-flex items-center gap-1.5"
+              title="Sair da conta"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sair</span>
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2 overflow-x-auto">
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3 flex items-center gap-2 overflow-x-auto">
           {[
             { id: 'dashboard', label: 'Visão Geral', icon: Building2 },
             { id: 'stores', label: 'Lojas', icon: Search },
             { id: 'new_store', label: 'Nova Loja', icon: PlusCircle },
             { id: 'plans', label: 'Planos', icon: Sliders },
             { id: 'comms', label: 'Comunicados', icon: Megaphone },
+            { id: 'admin_access', label: 'Login & Senha', icon: Lock },
             { id: 'settings', label: 'Configurações', icon: Settings },
           ].map((item) => (
             <button
@@ -499,18 +678,25 @@ export const SuperAdminPanel: React.FC = () => {
                         <td className="py-3 px-4">{st.planId}</td>
                         <td className="py-3 px-4 font-semibold">{st.status}</td>
                         <td className="py-3 px-4 text-right tabular-nums">{st.monthlySalesCount}</td>
-                        <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                           <button
                             onClick={() => openStoreDetails(st)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold inline-flex items-center gap-1"
                           >
-                            Gerenciar
+                            <Edit3 className="w-3 h-3" /> Editar
                           </button>
                           <button
                             onClick={() => enterSupportView(st)}
                             className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold inline-flex items-center gap-1"
                           >
                             <Eye className="w-3 h-3" /> Suporte
+                          </button>
+                          <button
+                            onClick={() => setStoreToDelete(st)}
+                            className="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-red-600 font-semibold inline-flex items-center gap-1 hover:bg-red-50 dark:hover:bg-red-950/30"
+                            title="Excluir loja"
+                          >
+                            <Trash2 className="w-3 h-3" /> Excluir
                           </button>
                         </td>
                       </tr>
@@ -522,7 +708,7 @@ export const SuperAdminPanel: React.FC = () => {
 
             {selectedStore && (
               <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                <div className="max-w-xl w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 max-h-[90vh] overflow-y-auto space-y-4">
+                <div className="max-w-2xl w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 max-h-[90vh] overflow-y-auto space-y-5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <img
@@ -541,54 +727,213 @@ export const SuperAdminPanel: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-950">
                     <div>
-                      <span className="text-slate-500">Responsável:</span>{' '}
-                      <strong>{selectedPrivate?.ownerName || '—'}</strong>
+                      <span className="text-slate-500 block">Status</span>
+                      <strong className="uppercase">{selectedStore.status}</strong>
                     </div>
                     <div>
-                      <span className="text-slate-500">CPF/CNPJ:</span>{' '}
-                      <strong>{selectedPrivate?.cpfCnpj || '—'}</strong>
+                      <span className="text-slate-500 block">Vendas/mês</span>
+                      <strong>{selectedStore.monthlySalesCount}</strong>
                     </div>
                     <div>
-                      <span className="text-slate-500">Cadastro:</span>{' '}
+                      <span className="text-slate-500 block">Cadastro</span>
                       <strong>{formatDateBR(selectedStore.createdAt)}</strong>
                     </div>
                     <div>
-                      <span className="text-slate-500">Teste termina:</span>{' '}
+                      <span className="text-slate-500 block">Teste termina</span>
                       <strong>
                         {formatDateBR(selectedStore.trialEndsAt)} ({daysRemaining(selectedStore.trialEndsAt)}d)
                       </strong>
                     </div>
                   </div>
 
-                  <ImagePickerField
-                    label="Logotipo da Loja"
-                    folder="logos"
-                    value={selectedLogoDraft}
-                    onChange={setSelectedLogoDraft}
-                    presets={STORE_LOGO_PRESETS}
-                    helperText="Escolha um ícone da galeria ou envie a logo oficial do estabelecimento."
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await adminUpdateStore(
-                        selectedStore.storeId,
-                        { logoUrl: selectedLogoDraft },
-                        undefined,
-                        user.uid,
-                        user.email || '',
-                        'UPDATE_STORE_LOGO'
-                      );
-                      setSelectedStore({ ...selectedStore, logoUrl: selectedLogoDraft });
-                      await loadStores();
-                      notify('success', 'Logo da loja atualizada!');
-                    }}
-                    className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
-                  >
-                    Aplicar Nova Logo
-                  </button>
+                  <form onSubmit={handleSaveFullStoreEdit} className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                      Editar Dados da Loja
+                    </h4>
+
+                    <ImagePickerField
+                      label="Logotipo da Loja"
+                      folder="logos"
+                      value={selectedLogoDraft}
+                      onChange={setSelectedLogoDraft}
+                      presets={STORE_LOGO_PRESETS}
+                      helperText="Escolha um ícone da galeria ou envie a logo oficial do estabelecimento."
+                    />
+
+                    <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block font-semibold mb-1">Nome Fantasia *</label>
+                        <input
+                          required
+                          value={storeEditDraft.fantasyName}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, fantasyName: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Link da Vitrine (slug) *</label>
+                        <input
+                          required
+                          value={storeEditDraft.slug}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, slug: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Segmento</label>
+                        <select
+                          value={storeEditDraft.segment}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, segment: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        >
+                          {COMMERCIAL_SEGMENTS.map((seg) => (
+                            <option key={seg.name} value={seg.name}>
+                              {seg.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">WhatsApp</label>
+                        <input
+                          value={storeEditDraft.whatsapp}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, whatsapp: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Cidade</label>
+                        <input
+                          value={storeEditDraft.city}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, city: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block font-semibold mb-1">UF</label>
+                          <select
+                            value={storeEditDraft.state}
+                            onChange={(e) => setStoreEditDraft({ ...storeEditDraft, state: e.target.value })}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                          >
+                            {BRAZIL_STATES.map((uf) => (
+                              <option key={uf} value={uf}>
+                                {uf}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-semibold mb-1">Taxa Entrega (R$)</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            value={storeEditDraft.deliveryFee}
+                            onChange={(e) =>
+                              setStoreEditDraft({ ...storeEditDraft, deliveryFee: Number(e.target.value) })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Bairro</label>
+                        <input
+                          value={storeEditDraft.neighborhood}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, neighborhood: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Horário de Funcionamento</label>
+                        <input
+                          value={storeEditDraft.openingHours}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, openingHours: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Rua</label>
+                        <input
+                          value={storeEditDraft.street}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, street: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block font-semibold mb-1">Número</label>
+                          <input
+                            value={storeEditDraft.number}
+                            onChange={(e) => setStoreEditDraft({ ...storeEditDraft, number: e.target.value })}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold mb-1">CEP</label>
+                          <input
+                            value={storeEditDraft.cep}
+                            onChange={(e) => setStoreEditDraft({ ...storeEditDraft, cep: e.target.value })}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">Responsável</label>
+                        <input
+                          value={storeEditDraft.ownerName}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, ownerName: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold mb-1">CPF / CNPJ</label>
+                        <input
+                          value={storeEditDraft.cpfCnpj}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, cpfCnpj: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block font-semibold mb-1">Descrição da Vitrine</label>
+                        <input
+                          value={storeEditDraft.description}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, description: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <label className="sm:col-span-2 flex items-center gap-2 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={storeEditDraft.isPublished}
+                          onChange={(e) => setStoreEditDraft({ ...storeEditDraft, isPublished: e.target.checked })}
+                        />
+                        <span>Loja visível e publicada na vitrine da plataforma</span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Observações Administrativas</label>
+                      <textarea
+                        rows={2}
+                        value={adminNotes}
+                        onChange={(e) => setAdminNotes(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={savingStoreEdit}
+                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      {savingStoreEdit ? 'Salvando alterações...' : 'Salvar Dados Editados da Loja'}
+                    </button>
+                  </form>
 
                   <div>
                     <label className="block text-xs font-semibold mb-1">Alterar Plano</label>
@@ -681,32 +1026,6 @@ export const SuperAdminPanel: React.FC = () => {
                     )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Observações Administrativas</label>
-                    <textarea
-                      rows={3}
-                      value={adminNotes}
-                      onChange={(e) => setAdminNotes(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
-                    />
-                    <button
-                      onClick={async () => {
-                        await adminUpdateStore(
-                          selectedStore.storeId,
-                          {},
-                          adminNotes,
-                          user.uid,
-                          user.email || '',
-                          'UPDATE_ADMIN_NOTES'
-                        );
-                        notify('success', 'Observações salvas na auditoria.');
-                      }}
-                      className="mt-2 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
-                    >
-                      Salvar Observações
-                    </button>
-                  </div>
-
                   <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                     <button
                       onClick={async () => {
@@ -758,9 +1077,52 @@ export const SuperAdminPanel: React.FC = () => {
                         loadStores();
                         notify('error', 'Assinatura cancelada.');
                       }}
-                      className="px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1"
+                      className="px-3 py-2 rounded-lg bg-slate-700 text-white text-xs font-semibold inline-flex items-center gap-1"
                     >
                       <XCircle className="w-3.5 h-3.5" /> Cancelar Assinatura
+                    </button>
+                    <button
+                      onClick={() => setStoreToDelete(selectedStore)}
+                      className="px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1 ml-auto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Excluir Loja
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {storeToDelete && (
+              <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                <div className="max-w-md w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-950 text-red-600 flex items-center justify-center shrink-0">
+                      <Trash2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-extrabold">Excluir loja permanentemente?</h3>
+                      <p className="text-xs text-slate-500">{storeToDelete.fantasyName}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Esta ação remove a loja <strong>{storeToDelete.fantasyName}</strong>, seus produtos, categorias, pedidos e vínculos de acesso. Não é possível desfazer.
+                  </p>
+                  <div className="flex gap-2 justify-end pt-2">
+                    <button
+                      type="button"
+                      disabled={deletingStore}
+                      onClick={() => setStoreToDelete(null)}
+                      className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingStore}
+                      onClick={handleConfirmDeleteStore}
+                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      {deletingStore ? 'Excluindo...' : 'Sim, Excluir Loja'}
                     </button>
                   </div>
                 </div>
@@ -1553,6 +1915,215 @@ export const SuperAdminPanel: React.FC = () => {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'admin_access' && (
+          <div className="grid lg:grid-cols-2 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (adminNewPass.length < 6) {
+                  notify('error', 'A nova senha deve ter no mínimo 6 caracteres.');
+                  return;
+                }
+                if (adminNewPass !== adminConfirmPass) {
+                  notify('error', 'As senhas digitadas não coincidem.');
+                  return;
+                }
+                setSavingAdminPass(true);
+                try {
+                  const ok = await configureAdminPassword(
+                    adminNewPass,
+                    adminCurrentPass || undefined
+                  );
+                  if (ok) {
+                    setAdminCurrentPass('');
+                    setAdminNewPass('');
+                    setAdminConfirmPass('');
+                  }
+                } finally {
+                  setSavingAdminPass(false);
+                }
+              }}
+              className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold">Login e Senha do Super Admin</h2>
+                  <p className="text-xs text-slate-500">Conta atual: {user.email}</p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+                <p className="font-semibold">
+                  Login por E-mail/Senha:{' '}
+                  <span
+                    className={
+                      user.providerData.some((p) => p.providerId === 'password')
+                        ? 'text-emerald-600'
+                        : 'text-amber-600'
+                    }
+                  >
+                    {user.providerData.some((p) => p.providerId === 'password')
+                      ? 'Configurado'
+                      : 'Ainda não definido (atualmente entra com Google)'}
+                  </span>
+                </p>
+                <p className="text-slate-500 text-[11px]">
+                  Defina uma senha abaixo para entrar no Painel ADM usando e-mail e senha além do botão Google.
+                </p>
+              </div>
+
+              {user.providerData.some((p) => p.providerId === 'password') && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Senha atual (opcional se acabou de entrar com Google)
+                  </label>
+                  <input
+                    type="password"
+                    value={adminCurrentPass}
+                    onChange={(e) => setAdminCurrentPass(e.target.value)}
+                    placeholder="Digite sua senha atual se solicitada"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Nova Senha do Administrador *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={adminNewPass}
+                  onChange={(e) => setAdminNewPass(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Confirmar Nova Senha *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={adminConfirmPass}
+                  onChange={(e) => setAdminConfirmPass(e.target.value)}
+                  placeholder="Repita a nova senha"
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={savingAdminPass}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold"
+                >
+                  {savingAdminPass ? 'Salvando senha...' : 'Salvar Senha do Super Admin'}
+                </button>
+                {user.email && (
+                  <button
+                    type="button"
+                    onClick={() => resetPassword(user.email || '')}
+                    className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                  >
+                    Enviar link por e-mail
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="space-y-4">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setCreatingExtraAdmin(true);
+                  try {
+                    const res = await adminCreateExtraAdmin({
+                      name: extraAdminForm.name,
+                      email: extraAdminForm.email,
+                      password: extraAdminForm.password,
+                      actorUid: user.uid,
+                      actorEmail: user.email || '',
+                    });
+                    setExtraAdminForm({ name: '', email: '', password: '' });
+                    await loadStores();
+                    notify(
+                      'success',
+                      `Admin ${res.email} criado! Peça para confirmar o link enviado no e-mail antes do primeiro login.`
+                    );
+                  } catch (err: unknown) {
+                    notify('error', err instanceof Error ? err.message : 'Erro ao adicionar administrador.');
+                  } finally {
+                    setCreatingExtraAdmin(false);
+                  }
+                }}
+                className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
+              >
+                <h3 className="text-sm font-bold flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-emerald-600" /> Adicionar Outro E-mail Administrador
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Cadastre outro e-mail e senha para acessar o Painel Super Admin (o novo e-mail precisará confirmar o link de verificação enviado na caixa de entrada).
+                </p>
+                <input
+                  required
+                  value={extraAdminForm.name}
+                  onChange={(e) => setExtraAdminForm({ ...extraAdminForm, name: e.target.value })}
+                  placeholder="Nome do administrador *"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+                <input
+                  type="email"
+                  required
+                  value={extraAdminForm.email}
+                  onChange={(e) => setExtraAdminForm({ ...extraAdminForm, email: e.target.value })}
+                  placeholder="Novo e-mail de acesso *"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={extraAdminForm.password}
+                  onChange={(e) => setExtraAdminForm({ ...extraAdminForm, password: e.target.value })}
+                  placeholder="Senha de acesso (mín. 6 caracteres) *"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={creatingExtraAdmin}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {creatingExtraAdmin ? 'Cadastrando...' : 'Criar Novo Acesso Admin'}
+                </button>
+              </form>
+
+              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                <h3 className="font-bold">Administradores Cadastrados</h3>
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex justify-between">
+                  <span className="font-semibold">{SUPER_ADMIN_EMAIL}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">Principal</span>
+                </div>
+                {adminsList
+                  .filter((a) => a.email.toLowerCase() !== SUPER_ADMIN_EMAIL.toLowerCase())
+                  .map((adm) => (
+                    <div
+                      key={adm.uid}
+                      className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 flex justify-between"
+                    >
+                      <span className="font-semibold">{adm.email}</span>
+                      <span className="text-slate-500">{adm.displayName || 'Admin'}</span>
+                    </div>
+                  ))}
+              </div>
             </div>
           </div>
         )}

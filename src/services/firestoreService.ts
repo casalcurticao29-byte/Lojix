@@ -303,27 +303,211 @@ export async function adminUpdateStore(
   adminNotes: string | undefined,
   actorUid: string,
   actorEmail: string,
-  auditAction: string
+  auditAction: string,
+  privateUpdates?: Partial<StorePrivateDetails>
 ) {
   const path = `stores/${storeId}`;
   try {
-    await updateDoc(
-      doc(db, 'stores', storeId),
-      stripUndefined({
-        ...updates,
-        updatedAt: serverTimestamp(),
-      })
-    );
-    if (adminNotes !== undefined) {
-      await updateDoc(doc(db, 'stores', storeId, 'private', 'legal'), {
-        adminNotes,
-        updatedAt: serverTimestamp(),
-      });
+    if (updates.slug) {
+      const cleanSlug = slugify(updates.slug);
+      if (cleanSlug.length < 2) {
+        throw new Error('O identificador (slug) da loja deve ter pelo menos 2 caracteres.');
+      }
+      const existingSlugSnap = await getDocs(
+        query(collection(db, 'stores'), where('slug', '==', cleanSlug), limit(2))
+      );
+      const conflict = existingSlugSnap.docs.find((d) => d.id !== storeId);
+      if (conflict) {
+        throw new Error(`Já existe outra loja utilizando o link "/loja/${cleanSlug}".`);
+      }
+      updates = { ...updates, slug: cleanSlug };
     }
+
+    if (Object.keys(updates).length > 0) {
+      await updateDoc(
+        doc(db, 'stores', storeId),
+        stripUndefined({
+          ...updates,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+
+    if (updates.fantasyName || updates.slug) {
+      const memSnap = await getDocs(
+        query(collection(db, 'user_memberships'), where('storeId', '==', storeId), limit(50))
+      );
+      if (!memSnap.empty) {
+        const batch = writeBatch(db);
+        memSnap.docs.forEach((mDoc) => {
+          batch.update(
+            mDoc.ref,
+            stripUndefined({
+              storeName: updates.fantasyName,
+              storeSlug: updates.slug,
+              updatedAt: serverTimestamp(),
+            })
+          );
+        });
+        await batch.commit();
+      }
+    }
+
+    const privPayload = stripUndefined({
+      ...(privateUpdates || {}),
+      ...(adminNotes !== undefined ? { adminNotes } : {}),
+    });
+    if (Object.keys(privPayload).length > 0) {
+      await setDoc(
+        doc(db, 'stores', storeId, 'private', 'legal'),
+        stripUndefined({
+          storeId,
+          ...privPayload,
+          updatedAt: serverTimestamp(),
+        }),
+        { merge: true }
+      );
+    }
+
     await logPlatformAudit(actorUid, actorEmail, auditAction, storeId, `Alteração: ${JSON.stringify(updates)}`);
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Já existe outra loja') || error.message.includes('identificador (slug)'))
+    ) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function adminDeleteStore(
+  storeId: string,
+  storeName: string,
+  actorUid: string,
+  actorEmail: string
+) {
+  const path = `stores/${storeId}`;
+  const subcollections = [
+    'members',
+    'products',
+    'categories',
+    'orders',
+    'coupons',
+    'branches',
+    'inventory_movements',
+    'suppliers',
+    'purchases',
+    'customers',
+    'sales',
+    'cash_registers',
+    'cash_movements',
+    'financial_entries',
+    'subscriptions',
+    'payments',
+    'notifications',
+    'audit_logs',
+    'private',
+  ];
+
+  try {
+    // 1. Remover vínculos de usuário primeiro enquanto store ainda existe (regras validam storeId)
+    const memSnap = await getDocs(
+      query(collection(db, 'user_memberships'), where('storeId', '==', storeId), limit(100))
+    );
+    if (!memSnap.empty) {
+      const batch = writeBatch(db);
+      memSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+
+    // 2. Remover documentos das subcoleções da loja
+    for (const sub of subcollections) {
+      const snap = await getDocs(query(collection(db, 'stores', storeId, sub), limit(300)));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+
+    // 3. Excluir o documento principal da loja
+    await deleteDoc(doc(db, 'stores', storeId));
+
+    await logPlatformAudit(
+      actorUid,
+      actorEmail,
+      'DELETE_STORE',
+      storeId,
+      `Loja "${storeName}" (${storeId}) excluída permanentemente pelo Super Admin.`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchAdminsList(): Promise<{ uid: string; email: string; displayName?: string }[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'admins'), limit(30)));
+    return snap.docs.map((d) => {
+      const data = d.data() as { uid: string; email: string; displayName?: string };
+      return { uid: data.uid || d.id, email: data.email || '', displayName: data.displayName };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'admins');
+  }
+}
+
+export async function adminCreateExtraAdmin(params: {
+  name: string;
+  email: string;
+  password: string;
+  actorUid: string;
+  actorEmail: string;
+}): Promise<{ uid: string; email: string }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanName = params.name.trim() || 'Administrador';
+  if (!cleanEmail || params.password.length < 6) {
+    throw new Error('Informe um e-mail válido e senha com pelo menos 6 caracteres.');
+  }
+  const uid = await provisionSecondaryEmailAccount(cleanEmail, params.password, cleanName);
+  await setDoc(
+    doc(db, 'admins', uid),
+    stripUndefined({
+      uid,
+      email: cleanEmail,
+      displayName: cleanName,
+      createdAt: serverTimestamp(),
+    })
+  );
+  await setDoc(
+    doc(db, 'users', uid),
+    stripUndefined({
+      uid,
+      displayName: cleanName,
+      role: 'merchant',
+      provisionedByAdmin: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await setDoc(
+    doc(db, 'users', uid, 'private', 'info'),
+    stripUndefined({
+      uid,
+      email: cleanEmail,
+      updatedAt: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+  await logPlatformAudit(
+    params.actorUid,
+    params.actorEmail,
+    'CREATE_EXTRA_ADMIN',
+    undefined,
+    `Novo Super Admin cadastrado: ${cleanEmail}`
+  );
+  return { uid, email: cleanEmail };
 }
 
 export async function fetchBroadcasts(): Promise<Broadcast[]> {

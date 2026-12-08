@@ -492,6 +492,7 @@ service cloud.firestore {
             && !incoming().diff(existing()).affectedKeys().hasAny(['assistedSetupEnabled', 'assistedSetupFirstMonthPrice'])
           )
         );
+      allow delete: if isValidId(storeId) && isSuperAdmin();
 
       match /private/{docId} {
         allow get: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin());
@@ -506,6 +507,7 @@ service cloud.firestore {
             (isStoreOwner(storeId) && incoming().diff(existing()).affectedKeys().hasOnly(['storeId', 'ownerName', 'legalName', 'cpfCnpj', 'ownerEmail', 'phone', 'cep', 'complement', 'updatedAt'])) ||
             isSuperAdmin()
           );
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /members/{memberId} {
@@ -563,14 +565,15 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (isStoreMember(storeId) || isSuperAdmin());
+        allow delete: if isValidId(orderId) && isSuperAdmin();
       }
 
       match /coupons/{couponId} {
-        allow get: if isValidId(couponId) && (storeIsActive(storeId) || isStoreMember(storeId));
+        allow get: if isValidId(couponId) && (storeIsActive(storeId) || isStoreMember(storeId) || isSuperAdmin());
         allow list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(couponId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(couponId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
-        allow delete: if isValidId(couponId) && isStoreMember(storeId);
+        allow delete: if isValidId(couponId) && (isStoreMember(storeId) || isSuperAdmin());
       }
 
       match /branches/{docId} {
@@ -583,71 +586,82 @@ service cloud.firestore {
       match /inventory_movements/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreMember(storeId) || isSuperAdmin()) && storeIsActive(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /suppliers/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
-        allow delete: if isValidId(docId) && isStoreMember(storeId);
+        allow delete: if isValidId(docId) && (isStoreMember(storeId) || isSuperAdmin());
       }
 
       match /purchases/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /customers/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreMember(storeId) || isAuthenticatedUser()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /sales/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && storeIsActive(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && existing().status == 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'updatedAt']) && incoming().updatedAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /cash_registers/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /cash_movements/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /financial_entries/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /subscriptions/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin()) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /payments/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isSuperAdmin();
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /notifications/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreMember(storeId) || isSuperAdmin()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /audit_logs/{docId} {
         allow get, list: if isStoreOwner(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
     }
 

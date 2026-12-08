@@ -15,6 +15,7 @@ import {
   Moon,
   Package,
   Settings,
+  Shield,
   ShieldAlert,
   ShoppingBag,
   Store as StoreIcon,
@@ -483,6 +484,16 @@ export const MerchantPanel: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {isSuperAdmin && !supportModeStore && (
+              <button
+                onClick={() => navigate('/admin')}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                title="Ir para o Painel Super Admin"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Painel ADM</span>
+              </button>
+            )}
             <SupportWhatsAppButton
               variant="header"
               contextMessage={`Olá! Sou da loja "${activeStore.fantasyName}" na LOJIX e preciso de suporte.`}
@@ -720,12 +731,25 @@ export const MerchantPanel: React.FC = () => {
                 );
               })}
             </div>
-            <button
-              onClick={logout}
-              className="py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold"
-            >
-              Sair da Conta
-            </button>
+            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              {isSuperAdmin && !supportModeStore && (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigate('/admin');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Shield className="w-3.5 h-3.5" /> Ir para Painel Super Admin
+                </button>
+              )}
+              <button
+                onClick={logout}
+                className="w-full py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold"
+              >
+                Sair da Conta
+              </button>
+            </div>
           </div>
         </div>
       )}

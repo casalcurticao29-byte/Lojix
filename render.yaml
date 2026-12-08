@@ -11,5 +11,3 @@ services:
         value: 22.20.0
       - key: SUPER_ADMIN_EMAIL
         value: casalcurticao29@gmail.com
-      - key: GEMINI_API_KEY
-        sync: false

@@ -79,6 +79,8 @@ export const LandingView: React.FC = () => {
   const handlePrimaryCTA = () => {
     if (!user) {
       navigate('/entrar');
+    } else if (isSuperAdmin) {
+      navigate('/admin');
     } else if (memberships.length > 0) {
       navigate('/painel');
     } else {
@@ -132,6 +134,14 @@ export const LandingView: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {isSuperAdmin && (
+              <button
+                onClick={() => navigate('/admin')}
+                className="md:hidden px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold whitespace-nowrap shrink-0"
+              >
+                Painel ADM
+              </button>
+            )}
             <SupportWhatsAppButton variant="header" />
             <button
               onClick={toggleTheme}
@@ -144,7 +154,13 @@ export const LandingView: React.FC = () => {
               onClick={handlePrimaryCTA}
               className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition whitespace-nowrap shrink-0"
             >
-              {!user ? 'Entrar / Abrir Loja' : memberships.length > 0 ? 'Acessar Painel' : 'Criar Minha Loja'}
+              {!user
+                ? 'Entrar / Abrir Loja'
+                : isSuperAdmin
+                  ? 'Painel ADM'
+                  : memberships.length > 0
+                    ? 'Acessar Painel'
+                    : 'Criar Minha Loja'}
             </button>
           </div>
         </div>
@@ -504,9 +520,9 @@ export const LandingView: React.FC = () => {
 };
 
 export const AuthView: React.FC = () => {
-  const { signInGoogle, signInEmail, registerEmail, resetPassword, navigate, user, userProfile, memberships, isSuperAdmin, platformSettings } = useApp();
+  const { authReady, signInGoogle, signInEmail, registerEmail, resetPassword, navigate, notify, user, userProfile, memberships, isSuperAdmin, platformSettings } = useApp();
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
-  const [role, setRole] = useState<'merchant' | 'customer'>('merchant');
+  const [role, setRole] = useState<'merchant' | 'customer' | 'admin'>('merchant');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -514,17 +530,21 @@ export const AuthView: React.FC = () => {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!user || userProfile?.mustChangePassword) return;
+    if (!authReady || !user || userProfile?.mustChangePassword) return;
+    if (isSuperAdmin) {
+      navigate('/admin');
+      return;
+    }
     if (user.emailVerified || userProfile?.provisionedByAdmin || memberships.length > 0) {
-      if (isSuperAdmin && memberships.length === 0) {
-        navigate('/admin');
-      } else if (memberships.length > 0) {
+      if (memberships.length > 0) {
         navigate('/painel');
       } else if (role === 'customer') {
         navigate('/cliente');
+      } else if (role === 'merchant') {
+        navigate('/cadastrar-loja');
       }
     }
-  }, [user, userProfile, isSuperAdmin, memberships.length, navigate, role]);
+  }, [authReady, user, userProfile, isSuperAdmin, memberships.length, navigate, role]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -533,6 +553,12 @@ export const AuthView: React.FC = () => {
       if (mode === 'login') {
         await signInEmail(email, password);
       } else if (mode === 'register') {
+        if (role === 'admin') {
+          notify('error', 'Novos administradores devem ser cadastrados dentro do Painel ADM.');
+          setMode('login');
+          setBusy(false);
+          return;
+        }
         if (password.length < 6 || password !== confirmPass) {
           setBusy(false);
           return;
@@ -579,28 +605,42 @@ export const AuthView: React.FC = () => {
           Entre rapidamente com sua conta Google ou utilize e-mail e senha.
         </p>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+        <div className="mt-5 grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => setRole('merchant')}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold transition ${
+            className={`py-2 px-2 rounded-lg text-xs font-semibold transition ${
               role === 'merchant'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Sou Lojista / Equipe
+            Lojista / Equipe
           </button>
           <button
             type="button"
             onClick={() => setRole('customer')}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold transition ${
+            className={`py-2 px-2 rounded-lg text-xs font-semibold transition ${
               role === 'customer'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Sou Cliente
+            Cliente
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRole('admin');
+              if (mode === 'register') setMode('login');
+            }}
+            className={`py-2 px-2 rounded-lg text-xs font-semibold transition ${
+              role === 'admin'
+                ? 'bg-slate-900 text-white dark:bg-emerald-600 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            Super Admin
           </button>
         </div>
 
@@ -609,10 +649,13 @@ export const AuthView: React.FC = () => {
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            const u = await signInGoogle(role);
-            setBusy(false);
-            if (u) {
-              navigate(role === 'customer' ? '/cliente' : '/cadastrar-loja');
+            try {
+              const u = await signInGoogle(role === 'customer' ? 'customer' : 'merchant');
+              if (u && role === 'admin' && u.email?.toLowerCase() !== 'casalcurticao29@gmail.com') {
+                notify('info', 'Verificando permissão de Super Administrador...');
+              }
+            } finally {
+              setBusy(false);
             }
           }}
           className="mt-5 w-full py-3 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition"
@@ -712,9 +755,13 @@ export const AuthView: React.FC = () => {
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
           {mode === 'login' ? (
             <>
-              <button onClick={() => setMode('register')} className="hover:underline font-medium">
-                Não tem conta? Cadastre-se
-              </button>
+              {role !== 'admin' ? (
+                <button onClick={() => setMode('register')} className="hover:underline font-medium">
+                  Não tem conta? Cadastre-se
+                </button>
+              ) : (
+                <span className="text-[11px] text-slate-500">Acesso exclusivo do Super Administrador</span>
+              )}
               <button onClick={() => setMode('reset')} className="hover:underline">
                 Esqueci a senha
               </button>

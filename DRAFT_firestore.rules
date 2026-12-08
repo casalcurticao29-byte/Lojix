@@ -81,7 +81,7 @@ service cloud.firestore {
     // ==================== CONFIGURAÇÕES DA PLATAFORMA ====================
     function isValidPlatformSettings(data) {
       return data.keys().hasAll(['platformName', 'slogan', 'primaryColor', 'updatedAt'])
-        && data.keys().hasOnly(['platformName', 'slogan', 'logoUrl', 'primaryColor', 'domain', 'supportEmail', 'supportWhatsapp', 'termsOfUse', 'privacyPolicy', 'maintenanceNotice', 'updatedAt'])
+        && data.keys().hasOnly(['platformName', 'slogan', 'logoUrl', 'primaryColor', 'domain', 'supportEmail', 'supportWhatsapp', 'assistedSetupFirstMonthPrice', 'termsOfUse', 'privacyPolicy', 'maintenanceNotice', 'updatedAt'])
         && data.platformName is string && data.platformName.size() >= 2 && data.platformName.size() <= 60
         && data.slogan is string && data.slogan.size() <= 140
         && data.primaryColor is string && data.primaryColor.size() == 7 && data.primaryColor.matches('^#[0-9a-fA-F]{6}$')
@@ -89,6 +89,7 @@ service cloud.firestore {
         && (!('domain' in data) || (data.domain is string && data.domain.size() <= 120))
         && (!('supportEmail' in data) || (data.supportEmail is string && data.supportEmail.size() <= 120))
         && (!('supportWhatsapp' in data) || (data.supportWhatsapp is string && data.supportWhatsapp.size() <= 24))
+        && (!('assistedSetupFirstMonthPrice' in data) || (data.assistedSetupFirstMonthPrice is number && data.assistedSetupFirstMonthPrice >= 0))
         && (!('termsOfUse' in data) || (data.termsOfUse is string && data.termsOfUse.size() <= 12000))
         && (!('privacyPolicy' in data) || (data.privacyPolicy is string && data.privacyPolicy.size() <= 12000))
         && (!('maintenanceNotice' in data) || (data.maintenanceNotice is string && data.maintenanceNotice.size() <= 500))
@@ -320,6 +321,7 @@ service cloud.firestore {
           'neighborhood', 'street', 'number', 'openingHours', 'deliveryEnabled',
           'pickupEnabled', 'deliveryFee', 'deliveryZones', 'freeDeliveryMin', 'minOrderValue',
           'allowNegativeStock', 'paymentMethods', 'status', 'planId',
+          'assistedSetupEnabled', 'assistedSetupFirstMonthPrice', 'assistedSetupFeePaid',
           'trialStartAt', 'trialEndsAt', 'monthlySalesCount', 'monthlySalesMonth',
           'isPublished', 'demoSeeded', 'lat', 'lng', 'createdAt', 'updatedAt'
         ])
@@ -349,6 +351,9 @@ service cloud.firestore {
         && (!('paymentMethods' in data) || (data.paymentMethods is list && data.paymentMethods.size() <= 10))
         && data.status in ['trial', 'active', 'suspended', 'cancelled']
         && data.planId is string && data.planId.size() >= 2 && data.planId.size() <= 40
+        && (!('assistedSetupEnabled' in data) || data.assistedSetupEnabled is bool)
+        && (!('assistedSetupFirstMonthPrice' in data) || (data.assistedSetupFirstMonthPrice is number && data.assistedSetupFirstMonthPrice >= 0))
+        && (!('assistedSetupFeePaid' in data) || data.assistedSetupFeePaid is bool)
         && data.monthlySalesCount is int && data.monthlySalesCount >= 0
         && (!('monthlySalesMonth' in data) || (data.monthlySalesMonth is string && data.monthlySalesMonth.size() <= 10))
         && data.isPublished is bool
@@ -484,8 +489,10 @@ service cloud.firestore {
             && existing().status != 'suspended'
             && existing().status != 'cancelled'
             && incoming().status == existing().status
+            && !incoming().diff(existing()).affectedKeys().hasAny(['assistedSetupEnabled', 'assistedSetupFirstMonthPrice'])
           )
         );
+      allow delete: if isValidId(storeId) && isSuperAdmin();
 
       match /private/{docId} {
         allow get: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin());
@@ -500,6 +507,7 @@ service cloud.firestore {
             (isStoreOwner(storeId) && incoming().diff(existing()).affectedKeys().hasOnly(['storeId', 'ownerName', 'legalName', 'cpfCnpj', 'ownerEmail', 'phone', 'cep', 'complement', 'updatedAt'])) ||
             isSuperAdmin()
           );
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /members/{memberId} {
@@ -557,14 +565,15 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (isStoreMember(storeId) || isSuperAdmin());
+        allow delete: if isValidId(orderId) && isSuperAdmin();
       }
 
       match /coupons/{couponId} {
-        allow get: if isValidId(couponId) && (storeIsActive(storeId) || isStoreMember(storeId));
+        allow get: if isValidId(couponId) && (storeIsActive(storeId) || isStoreMember(storeId) || isSuperAdmin());
         allow list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(couponId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(couponId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
-        allow delete: if isValidId(couponId) && isStoreMember(storeId);
+        allow delete: if isValidId(couponId) && (isStoreMember(storeId) || isSuperAdmin());
       }
 
       match /branches/{docId} {
@@ -576,72 +585,83 @@ service cloud.firestore {
 
       match /inventory_movements/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
-        allow create: if isValidId(docId) && isStoreMember(storeId) && storeIsActive(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow create: if isValidId(docId) && (isStoreMember(storeId) || isSuperAdmin()) && storeIsActive(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /suppliers/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
-        allow delete: if isValidId(docId) && isStoreMember(storeId);
+        allow delete: if isValidId(docId) && (isStoreMember(storeId) || isSuperAdmin());
       }
 
       match /purchases/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /customers/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreMember(storeId) || isAuthenticatedUser()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /sales/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && storeIsActive(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && existing().status == 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'updatedAt']) && incoming().updatedAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /cash_registers/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /cash_movements/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /financial_entries/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /subscriptions/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin()) && incoming().storeId == existing().storeId;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /payments/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreOwner(storeId) || isSuperAdmin()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isSuperAdmin();
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /notifications/{docId} {
         allow get, list: if isStoreMember(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && (isStoreMember(storeId) || isSuperAdmin()) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
         allow update: if isValidId(docId) && isStoreMember(storeId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
 
       match /audit_logs/{docId} {
         allow get, list: if isStoreOwner(storeId) || isSuperAdmin();
         allow create: if isValidId(docId) && isStoreMember(storeId) && isValidGenericStoreDoc(incoming(), storeId) && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isSuperAdmin();
       }
     }
 
